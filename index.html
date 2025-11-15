@@ -1,46 +1,92 @@
 import React, { useState } from 'react';
-import { Gamepad2, Sparkles, Loader2 } from 'lucide-react';
+import { Gamepad2, Sparkles, Loader2, ChevronRight, ChevronLeft } from 'lucide-react';
 
 export default function AIGameGenerator() {
-  const [description, setDescription] = useState('');
-  const [dimension, setDimension] = useState('2D');
-  const [realism, setRealism] = useState(10);
+  const [step, setStep] = useState(1);
   const [isGenerating, setIsGenerating] = useState(false);
   const [gameCode, setGameCode] = useState('');
   const [error, setError] = useState('');
 
+  // État du formulaire
+  const [formData, setFormData] = useState({
+    name: '',
+    description: '',
+    goal: '',
+    dimension: '2D',
+    realism: 10,
+    hasLevels: false,
+    levelCount: 1,
+    levelNames: [''],
+    hasEnemies: false,
+    enemyTypes: '',
+    hasScore: false,
+    hasTimer: false,
+    hasPowerups: false,
+    powerupTypes: '',
+    hasMusic: false,
+    difficulty: 'Moyen',
+    controls: 'Clavier',
+    theme: '',
+  });
+
   const getMaxRealism = () => {
-    if (dimension === '2D') return 25;
-    if (dimension === '3D') return 100;
-    return 1000; // 4D
+    if (formData.dimension === '2D') return 25;
+    if (formData.dimension === '3D') return 100;
+    return 1000;
+  };
+
+  const updateFormData = (key, value) => {
+    setFormData(prev => ({ ...prev, [key]: value }));
+  };
+
+  const updateLevelName = (index, value) => {
+    const newLevelNames = [...formData.levelNames];
+    newLevelNames[index] = value;
+    setFormData(prev => ({ ...prev, levelNames: newLevelNames }));
+  };
+
+  const updateLevelCount = (count) => {
+    const newCount = Math.max(1, Math.min(20, count));
+    const newLevelNames = Array(newCount).fill('').map((_, i) => 
+      formData.levelNames[i] || `Niveau ${i + 1}`
+    );
+    setFormData(prev => ({ ...prev, levelCount: newCount, levelNames: newLevelNames }));
   };
 
   const generateGame = async () => {
-    if (!description.trim()) {
-      setError('Veuillez entrer une description du jeu');
-      return;
-    }
-
     setIsGenerating(true);
     setError('');
     setGameCode('');
 
     try {
-      const prompt = `Tu es un développeur de jeux vidéo expert. Crée un jeu ${dimension} complet et jouable en HTML/CSS/JavaScript basé sur cette description:
+      const prompt = `Tu es un développeur de jeux vidéo expert. Crée un jeu ${formData.dimension} complet et jouable en HTML/CSS/JavaScript basé sur ces spécifications:
 
-"${description}"
+NOM DU JEU: ${formData.name}
+DESCRIPTION: ${formData.description}
+BUT DU JEU: ${formData.goal}
 
-Niveau de réalisme demandé: ${realism}% (sur une échelle de ${getMaxRealism()}% max pour ${dimension})
+CARACTÉRISTIQUES:
+- Dimension: ${formData.dimension}
+- Réalisme: ${formData.realism}% (sur ${getMaxRealism()}%)
+- Difficulté: ${formData.difficulty}
+- Contrôles: ${formData.controls}
+- Thème visuel: ${formData.theme || 'libre'}
+
+${formData.hasLevels ? `- NIVEAUX (${formData.levelCount}): ${formData.levelNames.join(', ')}` : '- Mode de jeu continu sans niveaux'}
+${formData.hasEnemies ? `- ENNEMIS: ${formData.enemyTypes}` : '- Pas d\'ennemis'}
+${formData.hasScore ? '- Système de SCORE activé' : ''}
+${formData.hasTimer ? '- CHRONOMÈTRE activé' : ''}
+${formData.hasPowerups ? `- POWER-UPS: ${formData.powerupTypes}` : ''}
+${formData.hasMusic ? '- Effets sonores activés (utilise Web Audio API)' : ''}
 
 Instructions CRITIQUES:
-- Crée un jeu COMPLET et JOUABLE immédiatement
-- Le jeu doit être responsive et fonctionner dans un canvas ou des divs
-- Inclus des contrôles clairs (clavier/souris/tactile)
-- Ajoute des scores, des niveaux, ou des objectifs
-- Pour ${dimension === '2D' ? 'la 2D: utilise Canvas 2D ou des divs positionnées' : dimension === '3D' ? 'la 3D: utilise Three.js (disponible via CDN)' : 'la 4D: crée un concept innovant avec une dimension temporelle ou abstraite supplémentaire'}
-- Le réalisme de ${realism}% signifie: ${realism < 20 ? 'style minimaliste/abstrait' : realism < 50 ? 'style stylisé/artistique' : realism < 80 ? 'semi-réaliste avec détails' : 'maximum de détails et effets'}
+- Crée un jeu COMPLET et JOUABLE immédiatement avec TOUTES ces caractéristiques
+- Le jeu doit être responsive et fonctionnel
+- Implémente les contrôles: ${formData.controls}
+- Pour ${formData.dimension === '2D' ? 'la 2D: utilise Canvas 2D' : formData.dimension === '3D' ? 'la 3D: utilise Three.js depuis https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js' : 'la 4D: crée un concept avec une dimension temporelle ou abstraite'}
 - N'utilise JAMAIS localStorage ou sessionStorage
-- Réponds UNIQUEMENT avec le code HTML complet, sans explication ni texte additionnel`;
+- Affiche le nom du jeu en titre
+- Réponds UNIQUEMENT avec le code HTML complet`;
 
       const response = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
@@ -60,62 +106,131 @@ Instructions CRITIQUES:
       
       if (data.content && data.content[0] && data.content[0].text) {
         let code = data.content[0].text;
-        
-        // Nettoyer le code des balises markdown
         code = code.replace(/```html\n?/g, '').replace(/```\n?/g, '').trim();
-        
         setGameCode(code);
       } else {
         setError('Erreur lors de la génération du jeu');
       }
     } catch (err) {
-      setError('Erreur de connexion à l\'IA: ' + err.message);
+      setError('Erreur: ' + err.message);
     } finally {
       setIsGenerating(false);
     }
   };
 
+  const canProceed = () => {
+    if (step === 1) return formData.name && formData.description && formData.goal;
+    if (step === 2) return true;
+    if (step === 3) return true;
+    return true;
+  };
+
+  if (gameCode) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-purple-900 via-blue-900 to-indigo-900 p-4">
+        <div className="max-w-7xl mx-auto space-y-4">
+          <button
+            onClick={() => {
+              setGameCode('');
+              setStep(1);
+              setFormData({
+                name: '', description: '', goal: '', dimension: '2D', realism: 10,
+                hasLevels: false, levelCount: 1, levelNames: [''], hasEnemies: false,
+                enemyTypes: '', hasScore: false, hasTimer: false, hasPowerups: false,
+                powerupTypes: '', hasMusic: false, difficulty: 'Moyen', controls: 'Clavier', theme: ''
+              });
+            }}
+            className="bg-white/20 hover:bg-white/30 text-white font-bold py-3 px-6 rounded-lg transition-all"
+          >
+            ← Nouveau jeu
+          </button>
+          
+          <div className="bg-white rounded-2xl shadow-2xl overflow-hidden" style={{ height: '85vh' }}>
+            <iframe
+              srcDoc={gameCode}
+              className="w-full h-full border-0"
+              title="Generated Game"
+              sandbox="allow-scripts allow-same-origin"
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-purple-900 via-blue-900 to-indigo-900 p-4">
-      <div className="max-w-7xl mx-auto">
+      <div className="max-w-4xl mx-auto">
         <div className="text-center mb-8">
           <div className="flex items-center justify-center gap-3 mb-4">
             <Gamepad2 className="w-12 h-12 text-purple-300" />
-            <h1 className="text-4xl font-bold text-white">Générateur de Jeux IA</h1>
+            <h1 className="text-4xl font-bold text-white">Créateur de Jeux IA</h1>
             <Sparkles className="w-12 h-12 text-yellow-300" />
           </div>
-          <p className="text-purple-200 text-lg">Décrivez votre jeu et l'IA le créera pour vous !</p>
+          <div className="flex items-center justify-center gap-2 text-purple-200">
+            <span className={`px-3 py-1 rounded ${step >= 1 ? 'bg-purple-500' : 'bg-white/20'}`}>1. Infos</span>
+            <ChevronRight className="w-4 h-4" />
+            <span className={`px-3 py-1 rounded ${step >= 2 ? 'bg-purple-500' : 'bg-white/20'}`}>2. Style</span>
+            <ChevronRight className="w-4 h-4" />
+            <span className={`px-3 py-1 rounded ${step >= 3 ? 'bg-purple-500' : 'bg-white/20'}`}>3. Options</span>
+          </div>
         </div>
 
-        {!gameCode ? (
-          <div className="bg-white/10 backdrop-blur-lg rounded-2xl p-8 shadow-2xl border border-white/20">
+        <div className="bg-white/10 backdrop-blur-lg rounded-2xl p-8 shadow-2xl border border-white/20">
+          {step === 1 && (
             <div className="space-y-6">
+              <h2 className="text-2xl font-bold text-white mb-4">Informations de base</h2>
+              
               <div>
-                <label className="block text-white font-semibold mb-2">
-                  Description du jeu
-                </label>
-                <textarea
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Ex: Un jeu de plateforme où un chat ninja doit collecter des sushis tout en évitant des robots..."
-                  className="w-full h-32 px-4 py-3 bg-white/20 border border-white/30 rounded-lg text-white placeholder-purple-200 focus:outline-none focus:ring-2 focus:ring-purple-400 resize-none"
+                <label className="block text-white font-semibold mb-2">Nom du jeu *</label>
+                <input
+                  type="text"
+                  value={formData.name}
+                  onChange={(e) => updateFormData('name', e.target.value)}
+                  placeholder="Ex: Super Adventure Quest"
+                  className="w-full px-4 py-3 bg-white/20 border border-white/30 rounded-lg text-white placeholder-purple-200 focus:outline-none focus:ring-2 focus:ring-purple-400"
                 />
               </div>
 
               <div>
-                <label className="block text-white font-semibold mb-2">
-                  Dimension
-                </label>
+                <label className="block text-white font-semibold mb-2">Description du jeu *</label>
+                <textarea
+                  value={formData.description}
+                  onChange={(e) => updateFormData('description', e.target.value)}
+                  placeholder="Décrivez l'univers, le personnage principal, l'ambiance..."
+                  className="w-full h-24 px-4 py-3 bg-white/20 border border-white/30 rounded-lg text-white placeholder-purple-200 focus:outline-none focus:ring-2 focus:ring-purple-400 resize-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-white font-semibold mb-2">But du jeu *</label>
+                <input
+                  type="text"
+                  value={formData.goal}
+                  onChange={(e) => updateFormData('goal', e.target.value)}
+                  placeholder="Ex: Collecter 100 pièces d'or avant la fin du temps"
+                  className="w-full px-4 py-3 bg-white/20 border border-white/30 rounded-lg text-white placeholder-purple-200 focus:outline-none focus:ring-2 focus:ring-purple-400"
+                />
+              </div>
+            </div>
+          )}
+
+          {step === 2 && (
+            <div className="space-y-6">
+              <h2 className="text-2xl font-bold text-white mb-4">Style et dimension</h2>
+
+              <div>
+                <label className="block text-white font-semibold mb-2">Dimension</label>
                 <div className="grid grid-cols-3 gap-4">
                   {['2D', '3D', '4D'].map((dim) => (
                     <button
                       key={dim}
                       onClick={() => {
-                        setDimension(dim);
-                        setRealism(10);
+                        updateFormData('dimension', dim);
+                        updateFormData('realism', 10);
                       }}
                       className={`py-3 px-6 rounded-lg font-bold transition-all ${
-                        dimension === dim
+                        formData.dimension === dim
                           ? 'bg-purple-500 text-white shadow-lg scale-105'
                           : 'bg-white/20 text-purple-200 hover:bg-white/30'
                       }`}
@@ -128,32 +243,214 @@ Instructions CRITIQUES:
 
               <div>
                 <label className="block text-white font-semibold mb-2">
-                  Réalisme: {realism}% <span className="text-sm text-purple-200">(max {getMaxRealism()}% pour {dimension})</span>
+                  Réalisme: {formData.realism}% <span className="text-sm text-purple-200">(max {getMaxRealism()}%)</span>
                 </label>
                 <input
                   type="range"
                   min="1"
                   max={getMaxRealism()}
-                  value={realism}
-                  onChange={(e) => setRealism(parseInt(e.target.value))}
+                  value={formData.realism}
+                  onChange={(e) => updateFormData('realism', parseInt(e.target.value))}
                   className="w-full h-3 bg-white/20 rounded-lg appearance-none cursor-pointer accent-purple-500"
                 />
-                <div className="flex justify-between text-sm text-purple-200 mt-1">
-                  <span>Minimal</span>
-                  <span>Maximum</span>
-                </div>
               </div>
 
-              {error && (
-                <div className="bg-red-500/20 border border-red-500 rounded-lg p-4 text-red-200">
-                  {error}
-                </div>
-              )}
+              <div>
+                <label className="block text-white font-semibold mb-2">Thème visuel (optionnel)</label>
+                <input
+                  type="text"
+                  value={formData.theme}
+                  onChange={(e) => updateFormData('theme', e.target.value)}
+                  placeholder="Ex: cyberpunk, médiéval fantastique, spatial..."
+                  className="w-full px-4 py-3 bg-white/20 border border-white/30 rounded-lg text-white placeholder-purple-200 focus:outline-none focus:ring-2 focus:ring-purple-400"
+                />
+              </div>
 
+              <div>
+                <label className="block text-white font-semibold mb-2">Difficulté</label>
+                <select
+                  value={formData.difficulty}
+                  onChange={(e) => updateFormData('difficulty', e.target.value)}
+                  className="w-full px-4 py-3 bg-white/20 border border-white/30 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-purple-400"
+                >
+                  <option value="Très facile">Très facile</option>
+                  <option value="Facile">Facile</option>
+                  <option value="Moyen">Moyen</option>
+                  <option value="Difficile">Difficile</option>
+                  <option value="Très difficile">Très difficile</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-white font-semibold mb-2">Contrôles</label>
+                <select
+                  value={formData.controls}
+                  onChange={(e) => updateFormData('controls', e.target.value)}
+                  className="w-full px-4 py-3 bg-white/20 border border-white/30 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-purple-400"
+                >
+                  <option value="Clavier">Clavier (flèches/ZQSD)</option>
+                  <option value="Souris">Souris</option>
+                  <option value="Clavier et Souris">Clavier et Souris</option>
+                  <option value="Tactile">Tactile (mobile)</option>
+                </select>
+              </div>
+            </div>
+          )}
+
+          {step === 3 && (
+            <div className="space-y-6">
+              <h2 className="text-2xl font-bold text-white mb-4">Options de gameplay</h2>
+
+              <div className="bg-white/10 rounded-lg p-4">
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formData.hasLevels}
+                    onChange={(e) => updateFormData('hasLevels', e.target.checked)}
+                    className="w-5 h-5 accent-purple-500"
+                  />
+                  <span className="text-white font-semibold">Le jeu a des niveaux</span>
+                </label>
+
+                {formData.hasLevels && (
+                  <div className="mt-4 space-y-3">
+                    <div className="flex items-center gap-3">
+                      <label className="text-white">Nombre de niveaux:</label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="20"
+                        value={formData.levelCount}
+                        onChange={(e) => updateLevelCount(parseInt(e.target.value))}
+                        className="w-20 px-3 py-2 bg-white/20 border border-white/30 rounded text-white focus:outline-none focus:ring-2 focus:ring-purple-400"
+                      />
+                    </div>
+
+                    <div className="space-y-2 max-h-40 overflow-y-auto">
+                      {formData.levelNames.map((name, i) => (
+                        <input
+                          key={i}
+                          type="text"
+                          value={name}
+                          onChange={(e) => updateLevelName(i, e.target.value)}
+                          placeholder={`Nom du niveau ${i + 1}`}
+                          className="w-full px-3 py-2 bg-white/20 border border-white/30 rounded text-white placeholder-purple-200 text-sm focus:outline-none focus:ring-2 focus:ring-purple-400"
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="bg-white/10 rounded-lg p-4">
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formData.hasEnemies}
+                    onChange={(e) => updateFormData('hasEnemies', e.target.checked)}
+                    className="w-5 h-5 accent-purple-500"
+                  />
+                  <span className="text-white font-semibold">Il y a des ennemis</span>
+                </label>
+
+                {formData.hasEnemies && (
+                  <input
+                    type="text"
+                    value={formData.enemyTypes}
+                    onChange={(e) => updateFormData('enemyTypes', e.target.value)}
+                    placeholder="Types d'ennemis (ex: zombies, robots, dragons...)"
+                    className="mt-3 w-full px-3 py-2 bg-white/20 border border-white/30 rounded text-white placeholder-purple-200 focus:outline-none focus:ring-2 focus:ring-purple-400"
+                  />
+                )}
+              </div>
+
+              <div className="bg-white/10 rounded-lg p-4">
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formData.hasPowerups}
+                    onChange={(e) => updateFormData('hasPowerups', e.target.checked)}
+                    className="w-5 h-5 accent-purple-500"
+                  />
+                  <span className="text-white font-semibold">Il y a des power-ups</span>
+                </label>
+
+                {formData.hasPowerups && (
+                  <input
+                    type="text"
+                    value={formData.powerupTypes}
+                    onChange={(e) => updateFormData('powerupTypes', e.target.value)}
+                    placeholder="Types de power-ups (ex: vitesse, bouclier, arme...)"
+                    className="mt-3 w-full px-3 py-2 bg-white/20 border border-white/30 rounded text-white placeholder-purple-200 focus:outline-none focus:ring-2 focus:ring-purple-400"
+                  />
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <label className="flex items-center gap-3 bg-white/10 rounded-lg p-4 cursor-pointer hover:bg-white/20 transition">
+                  <input
+                    type="checkbox"
+                    checked={formData.hasScore}
+                    onChange={(e) => updateFormData('hasScore', e.target.checked)}
+                    className="w-5 h-5 accent-purple-500"
+                  />
+                  <span className="text-white font-semibold">Système de score</span>
+                </label>
+
+                <label className="flex items-center gap-3 bg-white/10 rounded-lg p-4 cursor-pointer hover:bg-white/20 transition">
+                  <input
+                    type="checkbox"
+                    checked={formData.hasTimer}
+                    onChange={(e) => updateFormData('hasTimer', e.target.checked)}
+                    className="w-5 h-5 accent-purple-500"
+                  />
+                  <span className="text-white font-semibold">Chronomètre</span>
+                </label>
+
+                <label className="flex items-center gap-3 bg-white/10 rounded-lg p-4 cursor-pointer hover:bg-white/20 transition">
+                  <input
+                    type="checkbox"
+                    checked={formData.hasMusic}
+                    onChange={(e) => updateFormData('hasMusic', e.target.checked)}
+                    className="w-5 h-5 accent-purple-500"
+                  />
+                  <span className="text-white font-semibold">Effets sonores</span>
+                </label>
+              </div>
+            </div>
+          )}
+
+          {error && (
+            <div className="bg-red-500/20 border border-red-500 rounded-lg p-4 text-red-200 mt-4">
+              {error}
+            </div>
+          )}
+
+          <div className="flex gap-4 mt-8">
+            {step > 1 && (
+              <button
+                onClick={() => setStep(step - 1)}
+                className="flex items-center gap-2 bg-white/20 hover:bg-white/30 text-white font-bold py-3 px-6 rounded-lg transition-all"
+              >
+                <ChevronLeft className="w-5 h-5" />
+                Précédent
+              </button>
+            )}
+
+            {step < 3 ? (
+              <button
+                onClick={() => setStep(step + 1)}
+                disabled={!canProceed()}
+                className="flex-1 flex items-center justify-center gap-2 bg-purple-500 hover:bg-purple-600 text-white font-bold py-3 px-6 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Suivant
+                <ChevronRight className="w-5 h-5" />
+              </button>
+            ) : (
               <button
                 onClick={generateGame}
-                disabled={isGenerating}
-                className="w-full bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white font-bold py-4 px-8 rounded-lg shadow-lg transition-all transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none flex items-center justify-center gap-2"
+                disabled={isGenerating || !canProceed()}
+                className="flex-1 flex items-center justify-center gap-2 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white font-bold py-4 px-8 rounded-lg shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isGenerating ? (
                   <>
@@ -163,39 +460,13 @@ Instructions CRITIQUES:
                 ) : (
                   <>
                     <Sparkles className="w-5 h-5" />
-                    Générer le jeu
+                    Générer le jeu !
                   </>
                 )}
               </button>
-            </div>
+            )}
           </div>
-        ) : (
-          <div className="space-y-4">
-            <div className="flex gap-4">
-              <button
-                onClick={() => {
-                  setGameCode('');
-                  setDescription('');
-                }}
-                className="bg-white/20 hover:bg-white/30 text-white font-bold py-3 px-6 rounded-lg transition-all"
-              >
-                ← Nouveau jeu
-              </button>
-              <div className="flex-1 bg-white/10 backdrop-blur-lg rounded-lg px-6 py-3 text-white font-semibold">
-                🎮 Votre jeu est prêt !
-              </div>
-            </div>
-            
-            <div className="bg-white rounded-2xl shadow-2xl overflow-hidden" style={{ height: '80vh' }}>
-              <iframe
-                srcDoc={gameCode}
-                className="w-full h-full border-0"
-                title="Generated Game"
-                sandbox="allow-scripts allow-same-origin"
-              />
-            </div>
-          </div>
-        )}
+        </div>
       </div>
     </div>
   );
